@@ -38,11 +38,12 @@ function AppContent() {
   const isMockTestActive = location.pathname.startsWith('/mock-test');
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
   const isAdminPage = location.pathname.startsWith('/adminlandingpage') || location.pathname.startsWith('/admin');
+  const isDashboardPage = location.pathname.startsWith('/dashboard');
 
   return (
     <div className="flex flex-col min-h-screen">
-      {!isMockTestActive && !isAuthPage && !isAdminPage && <Navbar />}
-      <main className={`flex-grow ${!isMockTestActive && !isAuthPage && !isHome && !isAdminPage ? 'pt-20' : ''}`}>
+      {!isMockTestActive && !isAuthPage && !isAdminPage && !isDashboardPage && <Navbar />}
+      <main className={`flex-grow ${!isMockTestActive && !isAuthPage && !isHome && !isAdminPage && !isDashboardPage ? 'pt-20' : ''}`}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
@@ -90,7 +91,7 @@ function AppContent() {
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         </Routes>
       </main>
-      {!isMockTestActive && !isAuthPage && !isAdminPage && <Footer />}
+      {!isMockTestActive && !isAuthPage && !isAdminPage && !isDashboardPage && <Footer />}
       {isHome && <WhatsAppFloatingButton />}
     </div>
   );
