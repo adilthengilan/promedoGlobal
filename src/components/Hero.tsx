@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Users, GraduationCap, Star, Award, Tag, Brain, MessageSquare } from 'lucide-react';
+import { BookOpen, Users, GraduationCap, Star, Award, Tag, Brain, MessageSquare, User } from 'lucide-react';
 import ConsultationModal from './ConsultationModal';
 
 const Hero = () => {
@@ -67,11 +67,11 @@ const Hero = () => {
             <div className="pt-8 flex items-center gap-4">
               {/* Avatars */}
               <div className="flex -space-x-2">
-                <div className="w-10 h-10 rounded-full border-2 border-brand-blue overflow-hidden bg-white">
-                  <img src="https://picsum.photos/seed/std1/100/100" alt="Student" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                <div className="w-10 h-10 rounded-full border-2 border-brand-blue overflow-hidden bg-white text-brand-blue flex items-center justify-center shadow-xs">
+                  <User size={18} />
                 </div>
-                <div className="w-10 h-10 rounded-full border-2 border-brand-blue overflow-hidden bg-white">
-                  <img src="https://picsum.photos/seed/std2/100/100" alt="Student" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                <div className="w-10 h-10 rounded-full border-2 border-brand-blue overflow-hidden bg-[#EFF4FF] text-brand-blue flex items-center justify-center shadow-xs">
+                  <User size={18} />
                 </div>
                 <div className="w-10 h-10 rounded-full border-2 border-brand-blue bg-brand-dark text-white font-bold text-xs flex items-center justify-center gap-0.5">
                   4.8 <Star size={10} fill="currentColor" className="text-white" />

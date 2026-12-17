@@ -6,6 +6,7 @@ import {
   ShieldCheck, 
   UserCheck, 
   UserX, 
+  User,
   Mail, 
   Phone, 
   Calendar, 
@@ -593,7 +594,7 @@ export default function AdminUserManagement({ onOpenEmailSender }: AdminUserMana
                               ? 'bg-emerald-100 text-emerald-800' 
                               : 'bg-slate-100 text-slate-600'
                           }`}>
-                            {(u.name || 'User').charAt(0).toUpperCase()}
+                            <User size={18} />
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
@@ -777,8 +778,8 @@ export default function AdminUserManagement({ onOpenEmailSender }: AdminUserMana
           <div className="relative w-full max-w-lg bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 z-10 space-y-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#3853A4] font-black text-lg flex items-center justify-center">
-                  {(selectedUser.name || 'U').charAt(0)}
+                <div className="w-12 h-12 rounded-full bg-blue-50 text-[#3853A4] flex items-center justify-center">
+                  <User size={22} />
                 </div>
                 <div>
                   <h3 className="font-black text-slate-900 text-lg">{selectedUser.name}</h3>

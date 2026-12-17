@@ -4,6 +4,7 @@ import { Star, CheckCircle2, Award, MessageSquarePlus } from 'lucide-react';
 import { fetchApprovedTestimonials, Testimonial } from '../lib/testimonials';
 import { SubmitTestimonialModal } from './SubmitTestimonialModal';
 import { ShimmerCardGrid } from './ShimmerLoader';
+import { resolvePersonAvatar } from './AvatarPicker';
 
 const Testimonials: React.FC = () => {
   const [reviewsList, setReviewsList] = useState<Testimonial[]>([]);
@@ -88,7 +89,7 @@ const Testimonials: React.FC = () => {
                   <div className="flex items-center gap-3.5 mb-4">
                     <div className="w-12 h-12 rounded-full overflow-hidden bg-blue-50 shrink-0 border-2 border-white shadow-2xs flex items-center justify-center">
                       <img
-                        src={item.avatar || `https://picsum.photos/seed/${item.id}/100/100`}
+                        src={resolvePersonAvatar(item.avatar)}
                         alt={item.name}
                         className="w-full h-full object-cover"
                         referrerPolicy="no-referrer"

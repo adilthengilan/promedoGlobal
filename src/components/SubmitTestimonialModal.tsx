@@ -274,7 +274,7 @@ export const SubmitTestimonialModal: React.FC<SubmitTestimonialModalProps> = ({
                 <AvatarPicker
                   value={formData.avatar}
                   onChange={(avatar) => setFormData({ ...formData, avatar })}
-                  label="Select Doctor Avatar"
+                  label="Select Person Avatar"
                 />
               </div>
 

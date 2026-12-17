@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Save, Star, ShieldCheck, AlertCircle } from 'lucide-react';
 import { Testimonial } from '../lib/testimonials';
-import AvatarPicker, { FEMALE_CARTOON_AVATARS } from './AvatarPicker';
+import AvatarPicker, { FEMALE_CARTOON_AVATARS, resolvePersonAvatar } from './AvatarPicker';
 
 interface EditTestimonialModalProps {
   isOpen: boolean;
@@ -38,7 +38,7 @@ export const EditTestimonialModal: React.FC<EditTestimonialModalProps> = ({
         studentId: testimonial.studentId || '',
         text: testimonial.text || '',
         rating: testimonial.rating || 5,
-        avatar: testimonial.avatar || FEMALE_CARTOON_AVATARS[0].url,
+        avatar: resolvePersonAvatar(testimonial.avatar),
         status: testimonial.status || 'pending'
       });
       setErrorMsg('');
@@ -251,7 +251,7 @@ export const EditTestimonialModal: React.FC<EditTestimonialModalProps> = ({
               <AvatarPicker
                 value={formData.avatar}
                 onChange={avatar => setFormData({ ...formData, avatar })}
-                label="Select Doctor Avatar"
+                label="Select Person Avatar"
               />
             </div>
 

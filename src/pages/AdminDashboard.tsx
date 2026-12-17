@@ -2,14 +2,14 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { db, handleFirestoreError, OperationType, auth } from '../lib/firebase';
 import { collection, getDocs, addDoc, deleteDoc, doc, updateDoc, query, orderBy, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
-import { Users, BookOpen, Plus, Trash2, Edit2, LayoutDashboard, DollarSign, X, Upload, LogOut, ClipboardList, AlertTriangle, Trophy, Award, Check, CheckCircle, Megaphone, Sparkles, CalendarCheck, Phone, Mail, Globe, MessageSquare, Bell, BellRing, Volume2, VolumeX, CheckCheck, Radio, Play, CalendarDays, List, LogIn, Flame, RefreshCw, Download, Search, Filter, ArrowUpDown, Crown, Medal, ExternalLink, Copy, UserCheck, Star, ShieldCheck, MessageSquarePlus, Database, CloudUpload, GraduationCap, HelpCircle, Image as ImageIcon, FileText, BarChart3, ArrowRight, Menu, Moon, Sun, ChevronDown, ChevronRight, Minus, TrendingUp, TrendingDown, Layers, LayoutGrid, SlidersHorizontal, Settings, Activity, Send, Inbox, Eye, EyeOff, Lock, Unlock, Home } from 'lucide-react';
+import { Users, BookOpen, Plus, Trash2, Edit2, LayoutDashboard, DollarSign, X, Upload, LogOut, ClipboardList, AlertTriangle, Trophy, Award, Check, CheckCircle, Megaphone, Sparkles, CalendarCheck, Phone, Mail, Globe, MessageSquare, Bell, BellRing, Volume2, VolumeX, CheckCheck, Radio, Play, CalendarDays, List, LogIn, Flame, RefreshCw, Download, Search, Filter, ArrowUpDown, Crown, Medal, ExternalLink, Copy, UserCheck, Star, ShieldCheck, MessageSquarePlus, Database, CloudUpload, GraduationCap, HelpCircle, Image as ImageIcon, FileText, BarChart3, ArrowRight, Menu, Moon, Sun, ChevronDown, ChevronRight, Minus, TrendingUp, TrendingDown, Layers, LayoutGrid, SlidersHorizontal, Settings, Activity, Send, Inbox, Eye, EyeOff, Lock, Unlock, Home, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { ExamGeneratorModal } from '../components/ExamGeneratorModal';
 import { AppointmentCalendar } from '../components/AppointmentCalendar';
 import { CandidateLoginRecord, fetchUserLogins, clearAllUserLogins, EXAM_OPTIONS } from '../lib/userLogins';
 import { Testimonial, fetchAllTestimonials, addAdminTestimonial, verifyAndApproveTestimonial, deleteTestimonial, updateTestimonial, setTestimonialStatus, pushAllTestimonialsToFirestore } from '../lib/testimonials';
-import { AvatarPicker, FEMALE_AVATAR, MALE_AVATAR, FEMALE_CARTOON_AVATARS, MALE_CARTOON_AVATARS } from '../components/AvatarPicker';
+import { AvatarPicker, FEMALE_AVATAR, MALE_AVATAR, FEMALE_CARTOON_AVATARS, MALE_CARTOON_AVATARS, resolvePersonAvatar } from '../components/AvatarPicker';
 import { EditTestimonialModal } from '../components/EditTestimonialModal';
 import StudentsPortalManager from '../components/StudentsPortalManager';
 import AdminQuestionBankManager from '../components/AdminQuestionBankManager';
@@ -1558,8 +1558,12 @@ const AdminDashboard = () => {
         <div className="p-3.5 border-t border-[#273148] bg-[#141A28] flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative">
-              <div className="w-10 h-10 rounded-full ring-2 ring-blue-400/80 bg-[#3853A4] text-white flex items-center justify-center font-black text-xs shrink-0">
-                {(user?.displayName || 'A').charAt(0).toUpperCase()}
+              <div className="w-10 h-10 rounded-full ring-2 ring-blue-400/80 bg-[#3853A4] text-white flex items-center justify-center shrink-0 overflow-hidden">
+                {user?.photoURL ? (
+                  <img src={user.photoURL} alt={user?.displayName || 'Admin'} className="w-full h-full object-cover" />
+                ) : (
+                  <User size={18} />
+                )}
               </div>
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#141A28]" />
             </div>
@@ -1799,8 +1803,12 @@ const AdminDashboard = () => {
               className="flex items-center gap-1.5 pl-1.5 cursor-pointer group"
               title="Profile & Dashboard"
             >
-              <div className="w-10 h-10 rounded-full ring-2 ring-amber-400/80 bg-[#3853A4] text-white flex items-center justify-center font-black text-xs shadow-2xs">
-                {(user?.displayName || 'A').charAt(0).toUpperCase()}
+              <div className="w-10 h-10 rounded-full ring-2 ring-amber-400/80 bg-[#3853A4] text-white flex items-center justify-center shadow-2xs overflow-hidden">
+                {user?.photoURL ? (
+                  <img src={user.photoURL} alt={user?.displayName || 'Admin'} className="w-full h-full object-cover" />
+                ) : (
+                  <User size={18} />
+                )}
               </div>
               <ChevronDown size={14} className="text-gray-400 group-hover:text-gray-700 transition-colors" />
             </div>
@@ -2203,7 +2211,7 @@ const AdminDashboard = () => {
                               <AvatarPicker
                                 value={newTestimonial.avatar}
                                 onChange={avatar => setNewTestimonial({ ...newTestimonial, avatar })}
-                                label="Select Doctor Avatar"
+                                label="Select Person Avatar"
                               />
                             </div>
 
@@ -2372,7 +2380,7 @@ const AdminDashboard = () => {
                                           <div className="flex items-center gap-3">
                                             <div className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden shrink-0 border border-gray-200">
                                               <img
-                                                src={item.avatar || `https://picsum.photos/seed/${item.id}/100/100`}
+                                                src={resolvePersonAvatar(item.avatar)}
                                                 alt={item.name}
                                                 className="w-full h-full object-cover"
                                               />
@@ -3446,8 +3454,8 @@ const AdminDashboard = () => {
                                   {/* Candidate */}
                                   <td className="py-4 px-4">
                                     <div className="flex items-center gap-3">
-                                      <div className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 bg-blue-50 text-brand-blue border border-blue-100">
-                                        {item.name?.charAt(0) || 'D'}
+                                      <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 bg-blue-50 text-brand-blue border border-blue-100">
+                                        <User size={16} />
                                       </div>
                                       <div>
                                         <p className="font-extrabold text-gray-900 group-hover:text-brand-blue transition-colors">
@@ -3558,8 +3566,8 @@ const AdminDashboard = () => {
                           <tr key={user.id} className="group hover:bg-gray-50/60 transition-colors">
                             <td className="py-6">
                               <div className="flex items-center gap-4">
-                                <div className="w-10 h-10 rounded-full bg-brand-gray flex items-center justify-center font-bold text-brand-blue">
-                                  {user.name?.charAt(0) || 'U'}
+                                <div className="w-10 h-10 rounded-full bg-brand-gray flex items-center justify-center text-brand-blue shrink-0">
+                                  <User size={18} />
                                 </div>
                                 <div>
                                   <p className="font-bold text-gray-900">{user.name || 'Candidate'}</p>

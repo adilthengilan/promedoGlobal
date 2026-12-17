@@ -1029,11 +1029,11 @@ const Dashboard = () => {
                   onClick={() => setShowProfileMenu(!showProfileMenu)}
                   className="flex items-center gap-3 pl-1.5 pr-3 py-1.5 bg-white border border-[#E5EEFF] hover:border-[#3853A4]/40 rounded-full transition-all cursor-pointer"
                 >
-                  <div className="w-8 h-8 rounded-full bg-[#EFF4FF] border border-[#E5EEFF] overflow-hidden flex items-center justify-center text-[#3853A4] font-black text-xs shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-[#EFF4FF] border border-[#E5EEFF] overflow-hidden flex items-center justify-center text-[#3853A4] shrink-0">
                     {profilePhoto ? (
                       <img src={profilePhoto} alt={displayFullName} className="w-full h-full object-cover" />
                     ) : (
-                      <span>{displayFullName.charAt(0).toUpperCase()}</span>
+                      <User size={16} className="text-[#3853A4]" />
                     )}
                   </div>
                   <div className="hidden md:flex flex-col text-left pr-1">
