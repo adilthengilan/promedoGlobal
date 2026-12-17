@@ -1,10 +1,14 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { 
   initializeAuth, 
-  getAuth, 
+  getAuth,
+  setPersistence,
   browserLocalPersistence, 
   browserSessionPersistence, 
-  inMemoryPersistence 
+  inMemoryPersistence,
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
+  Auth
 } from "firebase/auth";
 import { initializeFirestore, getFirestore, memoryLocalCache } from "firebase/firestore";
 
@@ -29,12 +33,13 @@ try {
   app = { name: '[DEFAULT]' } as any;
 }
 
-// Initialize Auth with localStorage & in-memory persistence only.
-// This completely avoids IndexedDB backing store leveldb exhaustion (FILE_ERROR_NO_SPACE / full disk error).
-let authInstance: any;
+// Initialize Auth with localStorage & in-memory persistence plus popupRedirectResolver
+// so Google OAuth signInWithPopup works reliably without relying on IndexedDB.
+let authInstance: Auth;
 try {
   authInstance = initializeAuth(app, {
-    persistence: [browserLocalPersistence, browserSessionPersistence, inMemoryPersistence]
+    persistence: [browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver
   });
 } catch {
   try {
@@ -44,7 +49,29 @@ try {
   }
 }
 
-export const auth = authInstance;
+export const auth: Auth = authInstance;
+export const popupRedirectResolver = browserPopupRedirectResolver;
+
+export async function ensureAuthPersistence(rememberMe = true): Promise<void> {
+  const primary = rememberMe ? browserLocalPersistence : browserSessionPersistence;
+  try {
+    await setPersistence(auth, primary);
+  } catch {
+    try {
+      await setPersistence(auth, browserSessionPersistence);
+    } catch {
+      await setPersistence(auth, inMemoryPersistence);
+    }
+  }
+}
+
+export function createGoogleAuthProvider(): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.addScope('email');
+  provider.addScope('profile');
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
 
 // Use in-memory cache to prevent IndexedDB leveldb storage exhaustion (FILE_ERROR_NO_SPACE)
 // and force long polling with shorter timeout to avoid proxy drops

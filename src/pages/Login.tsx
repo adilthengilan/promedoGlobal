@@ -1,16 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { 
-  signInWithEmailAndPassword, 
-  signInWithPopup, 
-  GoogleAuthProvider,
-  sendPasswordResetEmail,
-  setPersistence,
-  inMemoryPersistence
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
-import { recordCandidateLogin } from '../lib/userLogins';
+import { useAuth } from '../context/AuthContext';
 import { 
   Eye, 
   EyeOff, 
@@ -33,6 +23,8 @@ const Login: React.FC = () => {
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
+  const [providerNotEnabled, setProviderNotEnabled] = useState(false);
+  const [popupBlocked, setPopupBlocked] = useState(false);
   const [domainCopied, setDomainCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -40,6 +32,14 @@ const Login: React.FC = () => {
   const [resetEmail, setResetEmail] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
 
+  const {
+    user,
+    loading: authLoading,
+    signInWithEmail,
+    signInWithGoogle,
+    signInWithGoogleRedirect,
+    sendPasswordReset
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -49,72 +49,30 @@ const Login: React.FC = () => {
     ? rawCustomMessage.replace(/enroll in GP Prometric courses/gi, 'enroll our courses')
     : undefined;
 
+  useEffect(() => {
+    if (!authLoading && user && !loading && !googleLoading) {
+      navigate(redirectTarget, { replace: true });
+    }
+  }, [authLoading, user, loading, googleLoading, navigate, redirectTarget]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setInfoMessage('');
+    setUnauthorizedDomain(null);
+    setProviderNotEnabled(false);
+    setPopupBlocked(false);
+
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || !password) {
+      setError('Please enter both your email address and password.');
+      return;
+    }
+
     setLoading(true);
     try {
-      let userCred;
-      try {
-        userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      } catch (authErr: any) {
-        const msg = (authErr?.message || String(authErr)).toLowerCase();
-        if (msg.includes('disk') || msg.includes('indexeddb') || msg.includes('internal-error') || msg.includes('file_error_no_space') || msg.includes('quota')) {
-          console.warn('[Auth] Storage quota issue encountered, retrying with inMemoryPersistence...');
-          await setPersistence(auth, inMemoryPersistence);
-          userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
-        } else {
-          throw authErr;
-        }
-      }
-
-      let candidatePhone = '';
-      let candidateName = email.split('@')[0];
-      let candidateExam = 'DHA (Dubai Health Authority)';
-
-      if (userCred.user) {
-        const uDoc = await getDoc(doc(db, 'users', userCred.user.uid));
-        if (uDoc.exists()) {
-          const uData = uDoc.data();
-          if (uData?.phone) candidatePhone = uData.phone;
-          if (uData?.name && uData.name !== 'Doctor') candidateName = uData.name;
-          if (uData?.examPreparingFor) candidateExam = uData.examPreparingFor;
-        } else {
-          const isBootstrapAdmin = userCred.user.email?.toLowerCase() === 'live.rafick@gmail.com';
-          const localPhone = typeof window !== 'undefined' ? (localStorage.getItem('promedo_user_phone') || '') : '';
-          candidatePhone = localPhone;
-          await setDoc(doc(db, 'users', userCred.user.uid), {
-            name: email.split('@')[0],
-            email: email.trim(),
-            role: isBootstrapAdmin ? 'admin' : 'user',
-            createdAt: new Date().toISOString(),
-            mockTestsTaken: 0,
-            questionsAttempted: 0,
-            averageScore: 0,
-            bestScore: 0,
-            ...(localPhone ? { phone: localPhone } : {})
-          });
-        }
-      }
-
-      if (!candidatePhone && typeof window !== 'undefined') {
-        candidatePhone = localStorage.getItem('promedo_user_phone') || '';
-      }
-      if (candidatePhone && typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('promedo_user_phone', candidatePhone);
-        } catch (_) {}
-      }
-
-      recordCandidateLogin({
-        name: candidateName,
-        phone: candidatePhone,
-        email: email.trim(),
-        examPreparingFor: candidateExam,
-        source: 'Portal Account Login'
-      });
-      navigate(redirectTarget);
+      await signInWithEmail(normalizedEmail, password, rememberMe);
+      navigate(redirectTarget, { replace: true });
     } catch (err: any) {
       const errMsg = (err?.message || String(err)).toLowerCase();
       if (!errMsg.includes('disk') && !errMsg.includes('indexeddb') && !errMsg.includes('file_error_no_space')) {
@@ -122,10 +80,22 @@ const Login: React.FC = () => {
       } else {
         console.warn('Sign-in storage constraint:', err);
       }
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-        setError('Invalid email or password. If you have not created an email/password account yet, please sign up or click "Forgot Password" to set a password.');
+      if (
+        err.code === 'auth/invalid-credential' ||
+        err.code === 'auth/user-not-found' ||
+        err.code === 'auth/wrong-password'
+      ) {
+        setError('Invalid email or password. If you signed up with Google, click "Continue with Google" or use "Forgot Password" to set a password.');
+      } else if (err.code === 'auth/invalid-email') {
+        setError('Please enter a valid email address.');
+      } else if (err.code === 'auth/user-disabled') {
+        setError('This account has been disabled. Please contact support.');
+      } else if (err.code === 'auth/operation-not-allowed') {
+        setError('Email/Password sign-in is currently disabled in Firebase Console.');
       } else if (err.code === 'auth/too-many-requests') {
         setError('Too many failed attempts. Please try again later or reset your password.');
+      } else if (err.code === 'auth/network-request-failed') {
+        setError('Network error while connecting to Firebase. Please check your connection and try again.');
       } else {
         setError(err.message || 'Failed to sign in. Please try again.');
       }
@@ -137,80 +107,36 @@ const Login: React.FC = () => {
   const handleGoogleLogin = async () => {
     setError('');
     setInfoMessage('');
+    setUnauthorizedDomain(null);
+    setProviderNotEnabled(false);
+    setPopupBlocked(false);
     setGoogleLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      let result;
-      try {
-        result = await signInWithPopup(auth, provider);
-      } catch (gErr: any) {
-        const gMsg = (gErr?.message || String(gErr)).toLowerCase();
-        if (gMsg.includes('disk') || gMsg.includes('indexeddb') || gMsg.includes('internal-error') || gMsg.includes('quota')) {
-          console.warn('[Auth] Google sign-in storage quota issue caught, retrying with inMemoryPersistence...');
-          await setPersistence(auth, inMemoryPersistence);
-          result = await signInWithPopup(auth, provider);
-        } else {
-          throw gErr;
-        }
-      }
-      const user = result.user;
-
-      if (user) {
-        const userDocRef = doc(db, 'users', user.uid);
-        const userSnap = await getDoc(userDocRef);
-        let gPhone = user.phoneNumber || '';
-        let gName = user.displayName || user.email?.split('@')[0] || 'Doctor';
-        let gExam = 'DHA (Dubai Health Authority)';
-        
-        if (!userSnap.exists()) {
-          const isBootstrapAdmin = user.email?.toLowerCase() === 'live.rafick@gmail.com';
-          const localPhone = typeof window !== 'undefined' ? (localStorage.getItem('promedo_user_phone') || '') : '';
-          if (localPhone && !gPhone) gPhone = localPhone;
-          await setDoc(userDocRef, {
-            name: user.displayName || 'Doctor',
-            email: user.email || '',
-            role: isBootstrapAdmin ? 'admin' : 'user',
-            createdAt: new Date().toISOString(),
-            photoURL: user.photoURL || '',
-            mockTestsTaken: 0,
-            questionsAttempted: 0,
-            averageScore: 0,
-            bestScore: 0,
-            ...(gPhone ? { phone: gPhone } : {})
-          });
-        } else {
-          const uData = userSnap.data();
-          if (uData?.phone) gPhone = uData.phone;
-          if (uData?.name && uData.name !== 'Doctor') gName = uData.name;
-          if (uData?.examPreparingFor) gExam = uData.examPreparingFor;
-        }
-
-        if (!gPhone && typeof window !== 'undefined') {
-          gPhone = localStorage.getItem('promedo_user_phone') || '';
-        }
-
-        recordCandidateLogin({
-          name: gName,
-          phone: gPhone,
-          email: user.email || '',
-          examPreparingFor: gExam,
-          source: 'Google Auth Login'
-        });
-      }
-
-      navigate(redirectTarget);
+      await signInWithGoogle({
+        defaultRole: 'user',
+        source: 'Google Auth Login'
+      });
+      navigate(redirectTarget, { replace: true });
     } catch (err: any) {
       if (err.code === 'auth/unauthorized-domain') {
         console.warn('Firebase domain authorization required for Google Auth. Hostname:', window.location.hostname);
         setUnauthorizedDomain(window.location.hostname);
         setError('');
+      } else if (err.code === 'auth/operation-not-allowed') {
+        console.warn('Google sign-in provider is not enabled in Firebase Console.');
+        setProviderNotEnabled(true);
+        setError('');
+      } else if (err.code === 'auth/account-exists-with-different-credential') {
+        setError('An account already exists with this email using a different sign-in method. Please log in with email and password.');
       } else if (err.code === 'auth/popup-closed-by-user') {
         setError('Google sign-in was cancelled.');
       } else if (err.code === 'auth/popup-blocked') {
-        setError('Popup was blocked by your browser. Please allow popups for this site or use email/password.');
+        setPopupBlocked(true);
+        setError('Google sign-in popup was blocked by your browser.');
       } else if (err.code === 'auth/cancelled-popup-request') {
         setError('Previous sign-in attempt was interrupted. Please try again.');
+      } else if (err.code === 'auth/network-request-failed') {
+        setError('Network error while connecting to Google. Please check your connection and try again.');
       } else {
         console.error('Google Auth error:', err);
         setError(err.message || 'Google authentication failed. Please try again.');
@@ -220,15 +146,31 @@ const Login: React.FC = () => {
     }
   };
 
+  const handleGoogleRedirectFallback = async () => {
+    setError('');
+    setPopupBlocked(false);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogleRedirect({
+        defaultRole: 'user',
+        source: 'Google Auth Redirect Login'
+      });
+    } catch (err: any) {
+      setGoogleLoading(false);
+      setError(err?.message || 'Unable to start Google redirect sign-in.');
+    }
+  };
+
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetEmail.trim()) {
       setError('Please enter your email address to reset password.');
       return;
     }
+    setError('');
     setResetLoading(true);
     try {
-      await sendPasswordResetEmail(auth, resetEmail.trim());
+      await sendPasswordReset(resetEmail);
       setInfoMessage(`Password reset link sent to ${resetEmail.trim()}. Please check your inbox.`);
       setResetModalOpen(false);
       setResetEmail('');
@@ -236,6 +178,10 @@ const Login: React.FC = () => {
       console.error('Password reset error:', err);
       if (err.code === 'auth/user-not-found') {
         setError('No account found with this email address.');
+      } else if (err.code === 'auth/invalid-email') {
+        setError('Please enter a valid email address.');
+      } else if (err.code === 'auth/too-many-requests') {
+        setError('Too many reset requests. Please wait a moment before trying again.');
       } else {
         setError(err.message || 'Failed to send password reset email.');
       }
@@ -300,9 +246,20 @@ const Login: React.FC = () => {
 
           {/* Error Banner */}
           {error && (
-            <div className="bg-red-50 text-red-700 p-3.5 rounded-2xl text-xs font-semibold mb-5 flex items-start gap-2.5 border border-red-200">
-              <AlertCircle size={16} className="shrink-0 text-red-600 mt-0.5" />
-              <span>{error}</span>
+            <div className="bg-red-50 text-red-700 p-3.5 rounded-2xl text-xs font-semibold mb-5 space-y-2 border border-red-200">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle size={16} className="shrink-0 text-red-600 mt-0.5" />
+                <span>{error}</span>
+              </div>
+              {popupBlocked && (
+                <button
+                  type="button"
+                  onClick={handleGoogleRedirectFallback}
+                  className="text-xs font-bold text-brand-blue hover:underline cursor-pointer pl-6 block"
+                >
+                  Continue with redirect instead →
+                </button>
+              )}
             </div>
           )}
 
@@ -379,6 +336,36 @@ const Login: React.FC = () => {
                   Sign in with live.rafick@gmail.com
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Google Provider Enablement Guidance Banner */}
+          {providerNotEnabled && (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5 text-left text-xs">
+              <div className="flex items-start gap-2.5 mb-2">
+                <AlertTriangle className="text-amber-600 shrink-0 mt-0.5" size={18} />
+                <div>
+                  <h4 className="font-bold text-amber-900 text-sm">Enable Google Sign-In in Firebase</h4>
+                  <p className="text-amber-700 mt-1 leading-relaxed">
+                    Google Sign-In needs to be toggled on in your Firebase Console (<span className="font-mono font-bold text-amber-900 bg-amber-100/80 px-1 py-0.5 rounded">promedo-5ff5b</span>).
+                  </p>
+                </div>
+              </div>
+              <ol className="list-decimal list-inside space-y-1 pl-0.5 text-amber-900/90 text-[11px] mt-2 pt-2 border-t border-amber-200/70">
+                <li>
+                  Open{' '}
+                  <a
+                    href="https://console.firebase.google.com/project/promedo-5ff5b/authentication/providers"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline font-bold text-brand-blue hover:text-blue-700 inline-flex items-center gap-0.5"
+                  >
+                    Firebase Sign-in Providers <ExternalLink size={10} />
+                  </a>
+                </li>
+                <li>Click <strong>Add new provider</strong> → <strong>Google</strong></li>
+                <li>Toggle <strong>Enable</strong>, select a support email, and click <strong>Save</strong></li>
+              </ol>
             </div>
           )}
 

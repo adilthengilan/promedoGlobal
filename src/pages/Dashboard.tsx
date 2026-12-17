@@ -96,7 +96,7 @@ const INITIAL_ANNOUNCEMENTS = [
 ];
 
 const Dashboard = () => {
-  const { user, userName, userPhone, isAdmin, isStudent, isPaid, role, logout } = useAuth();
+  const { user, userName, userPhone, isAdmin, isStudent, isPaid, role, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
   
   const [candidateName, setCandidateName] = useState<string>('');
@@ -105,6 +105,7 @@ const Dashboard = () => {
   const [activeTab, setActiveTab] = useState<'profile' | 'overview' | 'qbank' | 'imagebank' | 'learning' | 'catalog' | 'mocktests' | 'analytics' | 'materials'>('overview');
   const [availableMocktests, setAvailableMocktests] = useState<any[]>([]);
   const { activeSections: activeSimulatorSections } = usePortalSections('mocktests');
+  const { activeSections: activeHomeSections } = usePortalSections('home');
 
   const [selectedPaidTestForUpgrade, setSelectedPaidTestForUpgrade] = useState<any | null>(null);
 
@@ -297,6 +298,17 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/login', {
+        replace: true,
+        state: {
+          from: '/dashboard',
+          message: 'Please sign in to access your Candidate Portal.'
+        }
+      });
+      return;
+    }
+
     if (user) {
       getUserStats(user.uid).then(stats => {
         setUserStats(stats);
@@ -501,7 +513,7 @@ const Dashboard = () => {
         window.removeEventListener('promedo:attempt_added', handleAttemptAdded);
       };
     }
-  }, [user, userPhone]);
+  }, [authLoading, user, userPhone, navigate]);
 
   const displayFirstName = (profileName || candidateName || userName || 'Doctor').split(' ')[0];
   const displayFullName = profileName || candidateName || userName || 'Candidate Doctor';
@@ -513,15 +525,50 @@ const Dashboard = () => {
     year: 'numeric'
   });
 
-  // Top 4 Learning Overview cards (Enrolled courses first, then available courses, then mock simulators)
+  const openPortalHomeTarget = (item: any) => {
+    const targetType = item.metadata?.targetType || 'qbank';
+    const targetId = item.metadata?.targetId;
+
+    if (targetType === 'mocktest') {
+      const matched = rawMocktests.find((m) => m.id === targetId);
+      if (matched?.isPaid && !isAdmin && !isPaid) {
+        setSelectedPaidTestForUpgrade(matched);
+      } else if (targetId) {
+        navigate(`/mock-test/${targetId}`);
+      } else {
+        setActiveTab('mocktests');
+      }
+      return;
+    }
+
+    if (targetType === 'subject' && targetId) {
+      navigate(`/student/subject/${targetId}`);
+      return;
+    }
+
+    if (targetType === 'course') {
+      if (targetId) navigate(`/course/${targetId}`);
+      else setActiveTab('catalog');
+      return;
+    }
+
+    if (targetType === 'imagebank') {
+      setActiveTab('imagebank');
+      return;
+    }
+
+    setActiveTab('qbank');
+  };
+
+  // Top Learning Overview cards: Enrolled courses + Admin-curated Portal Home Featured Cards only
   const overviewCards = (() => {
     const queryText = dashboardSearch.trim().toLowerCase();
     const matchFilter = (item: any) => {
       if (!queryText) return true;
       return (
-        (item.title || '').toLowerCase().includes(queryText) ||
+        (item.title || item.name || '').toLowerCase().includes(queryText) ||
         (item.category || '').toLowerCase().includes(queryText) ||
-        (item.authority || '').toLowerCase().includes(queryText)
+        (item.authority || item.metadata?.authority || '').toLowerCase().includes(queryText)
       );
     };
 
@@ -535,44 +582,27 @@ const Dashboard = () => {
       onClick: () => navigate(`/player/${c.id}`)
     }));
 
-    const catalogItems = availableCourses
-      .filter(c => !enrolledCourses.some(e => e.id === c.id))
+    const cardVisuals = [
+      'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&q=80&w=600',
+      'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&q=80&w=600',
+      'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&q=80&w=600',
+      'https://images.unsplash.com/photo-1532938911079-1b06ac7ceec7?auto=format&fit=crop&q=80&w=600'
+    ];
+
+    const adminHomeCardItems = activeHomeSections
+      .filter((sec) => sec.metadata?.placement !== 'question_list')
       .filter(matchFilter)
-      .map((c, idx) => ({
-        id: c.id || `cat-${idx}`,
-        title: c.title || 'Prometric Clinical Course',
-        code: `${c.authority || c.category || 'Prometric'} / ${c.lessonsCount || c.videos || 40} Lessons`,
-        image: c.image || 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600',
-        progress: 0,
-        status: 'Course Track',
-        onClick: () => navigate(`/course/${c.id}`)
+      .map((sec, idx) => ({
+        id: sec.id,
+        title: sec.name,
+        code: sec.code || `${sec.metadata?.authority || 'Prometric'} · ${sec.itemCount || 0} Questions`,
+        image: sec.metadata?.imageUrl || cardVisuals[idx % cardVisuals.length],
+        progress: undefined,
+        status: sec.badgeText || 'Featured',
+        onClick: () => openPortalHomeTarget(sec)
       }));
 
-    const fallbackSimulators = displayedMocktests.slice(0, 4).map((m, idx) => {
-      const cardVisuals = [
-        'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&q=80&w=600',
-        'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&q=80&w=600',
-        'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&q=80&w=600',
-        'https://images.unsplash.com/photo-1532938911079-1b06ac7ceec7?auto=format&fit=crop&q=80&w=600'
-      ];
-      return {
-        id: m.id || `sim-${idx}`,
-        title: m.title,
-        code: `${m.category || 'Prometric'} / ${Array.isArray(m.questions) ? m.questions.length : (typeof m.questions === 'number' ? m.questions : 150)} Qs`,
-        image: m.image || cardVisuals[idx % cardVisuals.length],
-        progress: undefined,
-        status: m.isPaid ? 'Pro Simulator' : 'Free Simulator',
-        onClick: () => {
-          if (m.isPaid && !isAdmin && !isPaid) {
-            setSelectedPaidTestForUpgrade(m);
-          } else {
-            navigate(m.id ? `/mock-test/${m.id}` : '/mock-test-intro');
-          }
-        }
-      };
-    });
-
-    return [...enrolledItems, ...catalogItems, ...fallbackSimulators].slice(0, 4);
+    return [...adminHomeCardItems, ...enrolledItems].slice(0, 4);
   })();
 
   // Schedule rows derived from real learning modules & mock tests
@@ -611,8 +641,18 @@ const Dashboard = () => {
     }
   ];
 
-  // Upcoming Assignments / Activities (4 items in a 2x2 grid matching reference bottom-left card)
+  // Featured Question Sets & Activities: Admin-curated Portal Home items + user's completed attempts only
   const assignmentItems = [
+    ...activeHomeSections
+      .filter((sec) => sec.metadata?.placement !== 'featured_cards')
+      .map((sec) => ({
+        id: `home-q-${sec.id}`,
+        courseCode: sec.code || `${(sec.metadata?.authority || 'PROMETRIC').toUpperCase()} · ${sec.itemCount || 0} QUESTIONS`,
+        title: sec.name,
+        statusText: sec.description || `${sec.badgeText || 'Featured'} · ${sec.itemCount || 0} Questions`,
+        type: 'due_soon' as const,
+        onClick: () => openPortalHomeTarget(sec)
+      })),
     ...userAttempts.slice(0, 2).map((att, idx) => ({
       id: `att-${idx}`,
       courseCode: `CBT SIMULATOR · ${att.questionsAttempted}/${att.totalQuestions} QS`,
@@ -620,35 +660,17 @@ const Dashboard = () => {
       statusText: `Completed · Score ${att.score}%`,
       type: 'submitted' as const,
       onClick: () => setActiveTab('analytics')
-    })),
-    ...displayedMocktests.slice(0, 4).map((test, idx) => ({
-      id: `pend-${test.id || idx}`,
-      courseCode: `${(test.category || 'PROMETRIC').toUpperCase()} · ${Array.isArray(test.questions) ? test.questions.length : (typeof test.questions === 'number' ? test.questions : 150)} QUESTIONS`,
-      title: test.title,
-      statusText: test.isPaid
-        ? `Pro Assessment · ${test.timeLimit || 180} Mins`
-        : `Free Assessment · ${test.timeLimit || 180} Mins`,
-      type: (idx === 0 ? 'due_soon' : 'upcoming') as 'due_soon' | 'upcoming',
-      onClick: () => {
-        if (test.isPaid && !isAdmin && !isPaid) {
-          setSelectedPaidTestForUpgrade(test);
-        } else {
-          navigate(test.id ? `/mock-test/${test.id}` : '/mock-test-intro');
-        }
-      }
     }))
   ].slice(0, 4);
 
   // Navigation items for Sidebar
   const sidebarNavItems = [
     { id: 'overview', label: 'Home', icon: HomeIcon, locked: false },
-    { id: 'learning', label: 'My Learning', icon: Calendar, locked: !isAdmin && !isPaid },
     { id: 'catalog', label: 'Courses', icon: BookOpen, locked: !isAdmin && !isPaid },
     { id: 'mocktests', label: 'Mock Simulators', icon: ClipboardList, locked: false },
     { id: 'qbank', label: 'Question Bank', icon: HelpCircle, locked: !isAdmin && !isPaid },
     { id: 'imagebank', label: 'Image Spotters', icon: ImageIcon, locked: !isAdmin && !isPaid },
     { id: 'analytics', label: 'Performance', icon: GraduationCap, locked: false },
-    { id: 'materials', label: 'Resources', icon: FileText, locked: false },
     { id: 'profile', label: 'My Profile', icon: User, locked: false }
   ] as const;
 
@@ -1135,7 +1157,7 @@ const Dashboard = () => {
               transition={{ duration: 0.2 }}
               className="space-y-6"
             >
-              {/* Welcome Banner Header + Browse Course Action */}
+              {/* Welcome Banner Header + Browse Mocktest Action */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
                 <div>
                   <h1 className="text-2xl sm:text-3xl font-black font-display text-[#0B1C30] tracking-tight">
@@ -1147,17 +1169,17 @@ const Dashboard = () => {
                 </div>
 
                 <button
-                  onClick={() => setActiveTab('catalog')}
+                  onClick={() => setActiveTab('mocktests')}
                   className="text-xs sm:text-sm font-extrabold text-[#3853A4] hover:text-[#2F4487] hover:underline transition-colors self-start sm:self-end cursor-pointer whitespace-nowrap"
                 >
-                  Browse Course
+                  Browse Mocktest
                 </button>
               </div>
 
-              {/* ROW 1: 4-Column Learning Overview Course / Module Cards */}
+              {/* ROW 1: Admin-Featured Cards & Enrolled Courses (Shown only when added/enrolled) */}
               {loading ? (
                 <ShimmerCardGrid count={4} columns={3} variant="course" />
-              ) : (
+              ) : overviewCards.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                   {overviewCards.map((card) => (
                     <div
@@ -1200,7 +1222,7 @@ const Dashboard = () => {
                     </div>
                   ))}
                 </div>
-              )}
+              ) : null}
 
               {/* ROW 2: My Schedule (7 cols) + Announcements (5 cols) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -1366,58 +1388,65 @@ const Dashboard = () => {
               {/* ROW 3: Upcoming Assignment / Activities (8 cols) + Learning Performance (4 cols) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 
-                {/* LEFT PANEL: Upcoming Assignment / Activities */}
+                {/* LEFT PANEL: Featured Question Sets & Recent Activity */}
                 <div className="lg:col-span-8 bg-white rounded-2xl border border-[#E5EEFF] p-6 shadow-2xs flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between mb-5">
-                      <h2 className="text-lg font-extrabold text-[#0B1C30]">Upcoming Assignment</h2>
+                      <h2 className="text-lg font-extrabold text-[#0B1C30]">Featured Practice</h2>
                       <button
                         onClick={() => setActiveTab('mocktests')}
                         className="text-xs font-extrabold text-[#3853A4] hover:underline cursor-pointer"
                       >
-                        See more
+                        Browse Mocktest
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-                      {assignmentItems.map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={item.onClick}
-                          className="flex items-start gap-3.5 group cursor-pointer"
-                        >
+                    {assignmentItems.length === 0 ? (
+                      <div className="py-8 px-4 rounded-xl bg-[#F8FAFF] border border-dashed border-[#E5EEFF] text-center space-y-2">
+                        <p className="text-xs font-bold text-[#0B1C30]">
+                          No question sets listed here yet
+                        </p>
+                        <p className="text-[11px] text-[#64748B] max-w-md mx-auto">
+                          Open Mock Simulators or Question Bank to start practicing, or check back when your instructor pins featured sets here.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
+                        {assignmentItems.map((item) => (
                           <div
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-1 border ${
-                              item.type === 'submitted'
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                                : item.type === 'due_soon'
-                                  ? 'bg-amber-50 border-amber-200 text-amber-600'
-                                  : 'bg-[#EFF4FF] border-[#E5EEFF] text-[#3853A4]'
-                            }`}
+                            key={item.id}
+                            onClick={item.onClick}
+                            className="flex items-start gap-3.5 group cursor-pointer"
                           >
-                            {item.type === 'submitted' ? (
-                              <CheckCircle2 size={16} />
-                            ) : item.type === 'due_soon' ? (
-                              <AlertTriangle size={16} />
-                            ) : (
-                              <FileText size={16} />
-                            )}
-                          </div>
+                            <div
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-1 border ${
+                                item.type === 'submitted'
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                                  : 'bg-[#EFF4FF] border-[#E5EEFF] text-[#3853A4]'
+                              }`}
+                            >
+                              {item.type === 'submitted' ? (
+                                <CheckCircle2 size={16} />
+                              ) : (
+                                <FileText size={16} />
+                              )}
+                            </div>
 
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-semibold text-[#94A3B8] block truncate">
-                              {item.courseCode}
-                            </span>
-                            <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C30] group-hover:text-[#3853A4] transition-colors truncate mt-0.5">
-                              {item.title}
-                            </h3>
-                            <p className="text-[11px] text-[#64748B] font-medium mt-0.5">
-                              {item.statusText}
-                            </p>
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[10px] font-semibold text-[#94A3B8] block truncate">
+                                {item.courseCode}
+                              </span>
+                              <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1C30] group-hover:text-[#3853A4] transition-colors truncate mt-0.5">
+                                {item.title}
+                              </h3>
+                              <p className="text-[11px] text-[#64748B] font-medium mt-0.5">
+                                {item.statusText}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

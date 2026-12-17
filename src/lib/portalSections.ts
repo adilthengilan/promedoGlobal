@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 
-export type PortalCategory = 'qbank' | 'imagebank' | 'mocktests';
+export type PortalCategory = 'qbank' | 'imagebank' | 'mocktests' | 'home';
 
 export interface PortalSection {
   id: string;
@@ -21,6 +21,10 @@ export interface PortalSection {
     modality?: string;       // for image bank e.g. "X-Ray", "CT Scan", "Clinical Photo"
     practiceMode?: string;   // for qbank e.g. "Tutor Mode & Timed"
     subType?: 'subject' | 'bookmarked' | 'custom'; // Question Bank sub-type
+    placement?: 'featured_cards' | 'question_list' | 'both'; // Candidate Portal Home placement
+    targetType?: 'mocktest' | 'qbank' | 'subject' | 'imagebank' | 'course' | 'url';
+    targetId?: string;
+    imageUrl?: string;
   };
   createdAt: string;
   updatedAt: string;
@@ -409,32 +413,37 @@ export function getPortalSections(category?: PortalCategory): PortalSection[] {
   }
 }
 
-export function savePortalSections(sections: PortalSection[]): void {
+function writeLocalPortalSections(sections: PortalSection[]): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sections));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: sections }));
     }
-    // Sync to Firestore in background
-    import('firebase/firestore').then(({ collection, doc, setDoc }) => {
-      import('./firebase').then(({ db }) => {
-        sections.forEach((sec) => {
-          setDoc(doc(collection(db, 'portalSections'), sec.id), sec, { merge: true }).catch(() => {});
-        });
+  } catch (err) {
+    console.error('Error writing local portal sections:', err);
+  }
+}
+
+export function savePortalSections(sections: PortalSection[]): void {
+  writeLocalPortalSections(sections);
+  import('firebase/firestore').then(({ collection, doc, setDoc }) => {
+    import('./firebase').then(({ db }) => {
+      sections.forEach((sec) => {
+        setDoc(doc(collection(db, 'portalSections'), sec.id), sec, { merge: true }).catch(() => {});
       });
     });
-  } catch (err) {
-    console.error('Error saving portal sections:', err);
-  }
+  });
 }
 
 export function subscribeToPortalSections(
   category: PortalCategory | undefined,
   onData: (sections: PortalSection[]) => void
 ): () => void {
+  let cancelled = false;
   let unsub: (() => void) | undefined;
   import('firebase/firestore').then(({ collection, onSnapshot }) => {
     import('./firebase').then(({ db }) => {
+      if (cancelled) return;
       unsub = onSnapshot(
         collection(db, 'portalSections'),
         (snapshot) => {
@@ -456,23 +465,34 @@ export function subscribeToPortalSections(
     });
   });
   return () => {
+    cancelled = true;
     if (unsub) unsub();
   };
 }
 
 export function toggleSectionActive(id: string): PortalSection[] {
   const current = getPortalSections();
+  let toggledSection: PortalSection | undefined;
   const updated = current.map(sec => {
     if (sec.id === id) {
-      return {
+      toggledSection = {
         ...sec,
         isActive: !sec.isActive,
         updatedAt: new Date().toISOString()
       };
+      return toggledSection;
     }
     return sec;
   });
-  savePortalSections(updated);
+  writeLocalPortalSections(updated);
+  if (toggledSection) {
+    const docPayload = toggledSection;
+    import('firebase/firestore').then(({ collection, doc, setDoc }) => {
+      import('./firebase').then(({ db }) => {
+        setDoc(doc(collection(db, 'portalSections'), id), docPayload, { merge: true }).catch(() => {});
+      });
+    });
+  }
   return updated;
 }
 
@@ -485,30 +505,50 @@ export function addPortalSection(data: Omit<PortalSection, 'id' | 'createdAt' | 
     updatedAt: new Date().toISOString()
   };
   const updated = [newSection, ...current];
-  savePortalSections(updated);
+  writeLocalPortalSections(updated);
+  import('firebase/firestore').then(({ collection, doc, setDoc }) => {
+    import('./firebase').then(({ db }) => {
+      setDoc(doc(collection(db, 'portalSections'), newSection.id), newSection, { merge: true }).catch(() => {});
+    });
+  });
   return newSection;
 }
 
 export function updatePortalSection(id: string, patch: Partial<Omit<PortalSection, 'id' | 'category' | 'createdAt'>>): PortalSection[] {
   const current = getPortalSections();
+  let updatedItem: PortalSection | undefined;
   const updated = current.map(sec => {
     if (sec.id === id) {
-      return {
+      updatedItem = {
         ...sec,
         ...patch,
         updatedAt: new Date().toISOString()
       };
+      return updatedItem;
     }
     return sec;
   });
-  savePortalSections(updated);
+  writeLocalPortalSections(updated);
+  if (updatedItem) {
+    const docPayload = updatedItem;
+    import('firebase/firestore').then(({ collection, doc, setDoc }) => {
+      import('./firebase').then(({ db }) => {
+        setDoc(doc(collection(db, 'portalSections'), id), docPayload, { merge: true }).catch(() => {});
+      });
+    });
+  }
   return updated;
 }
 
 export function deletePortalSection(id: string): PortalSection[] {
   const current = getPortalSections();
   const updated = current.filter(sec => sec.id !== id);
-  savePortalSections(updated);
+  writeLocalPortalSections(updated);
+  import('firebase/firestore').then(({ collection, doc, deleteDoc }) => {
+    import('./firebase').then(({ db }) => {
+      deleteDoc(doc(collection(db, 'portalSections'), id)).catch(() => {});
+    });
+  });
   return updated;
 }
 
@@ -536,9 +576,14 @@ export function usePortalSections(category?: PortalCategory) {
 
     window.addEventListener(EVENT_NAME, handleUpdate);
     window.addEventListener('storage', handleUpdate);
+    const unsubscribeFirestore = subscribeToPortalSections(category, (remoteSections) => {
+      setSections(remoteSections);
+    });
+
     return () => {
       window.removeEventListener(EVENT_NAME, handleUpdate);
       window.removeEventListener('storage', handleUpdate);
+      unsubscribeFirestore();
     };
   }, [category]);
 

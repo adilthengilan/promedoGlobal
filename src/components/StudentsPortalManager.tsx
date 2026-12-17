@@ -54,6 +54,8 @@ import {
   QuestionItem,
   SubjectItem
 } from '../lib/questionFolders';
+import AdminImageBankManager from './AdminImageBankManager';
+import { subscribeToImageBank } from '../lib/imageBankService';
 
 export default function StudentsPortalManager() {
   const navigate = useNavigate();
@@ -68,6 +70,8 @@ export default function StudentsPortalManager() {
 
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<PortalCategory>('qbank');
   const [qbankSubFilter, setQbankSubFilter] = useState<'subjects' | 'custom'>('subjects');
+  const [imagebankSubFilter, setImagebankSubFilter] = useState<'questions' | 'categories'>('questions');
+  const [imageBankQuestionsCount, setImageBankQuestionsCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'hidden'>('all');
 
@@ -131,9 +135,11 @@ export default function StudentsPortalManager() {
     };
     window.addEventListener('promedo:question_folders_updated', handleFoldersUpdated);
     window.addEventListener('promedo:bookmarked_questions_updated', handleBookmarksUpdated);
+    const unsubImg = subscribeToImageBank((list) => setImageBankQuestionsCount(list.length));
     return () => {
       window.removeEventListener('promedo:question_folders_updated', handleFoldersUpdated);
       window.removeEventListener('promedo:bookmarked_questions_updated', handleBookmarksUpdated);
+      unsubImg();
     };
   }, []);
 
@@ -591,9 +597,42 @@ export default function StudentsPortalManager() {
             </div>
           </div>
         )}
+
+        {/* INSIDE IMAGE BANK: MANAGE IMAGE SPOTTERS VS SUBJECT CATEGORIES */}
+        {activeCategoryFilter === 'imagebank' && (
+          <div className="bg-[#EFF4FF]/60 rounded-2xl p-2.5 border border-[#E5EEFF] flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-black uppercase text-[#006591] tracking-wider px-2 py-1 bg-white border border-[#E5EEFF] rounded-lg shrink-0 flex items-center gap-1.5">
+              <ImageIcon size={13} />
+              Inside Image Bank:
+            </span>
+            <button
+              onClick={() => setImagebankSubFilter('questions')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                imagebankSubFilter === 'questions'
+                  ? 'bg-[#3853A4] text-white shadow-2xs font-black'
+                  : 'bg-white text-[#45464D] hover:text-[#0B1C30] border border-[#E5EEFF]'
+              }`}
+            >
+              <ImageIcon size={13} />
+              <span>Image Spotter Questions ({imageBankQuestionsCount})</span>
+            </button>
+            <button
+              onClick={() => setImagebankSubFilter('categories')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                imagebankSubFilter === 'categories'
+                  ? 'bg-[#006591] text-white shadow-2xs font-black'
+                  : 'bg-white text-[#45464D] hover:text-[#0B1C30] border border-[#E5EEFF]'
+              }`}
+            >
+              <Layers size={13} />
+              <span>Subject Categories ({imagebankCount})</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* SEARCH & STATUS FILTER TOOLBAR */}
+      {!(activeCategoryFilter === 'imagebank' && imagebankSubFilter === 'questions') && (
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#E5EEFF] shadow-2xs">
         <div className="relative flex-1 w-full max-w-md">
           <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -644,9 +683,14 @@ export default function StudentsPortalManager() {
           </div>
         </div>
       </div>
+      )}
 
       {/* SECTIONS / FOLDERS MANAGEMENT CONTENT */}
-      {activeCategoryFilter === 'qbank' && qbankSubFilter === 'subjects' ? (
+      {activeCategoryFilter === 'imagebank' && imagebankSubFilter === 'questions' ? (
+        <div className="bg-white rounded-2xl border border-[#E5EEFF] p-5 sm:p-6 shadow-2xs">
+          <AdminImageBankManager embedded />
+        </div>
+      ) : activeCategoryFilter === 'qbank' && qbankSubFilter === 'subjects' ? (
         /* SUBJECT QUESTION FOLDERS SECTION */
         <div className="space-y-4">
           {/* Header Action Banner */}

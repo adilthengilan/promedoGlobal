@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { db, handleFirestoreError, OperationType, auth } from '../lib/firebase';
 import { collection, getDocs, addDoc, deleteDoc, doc, updateDoc, query, orderBy, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
-import { Users, BookOpen, Plus, Trash2, Edit2, LayoutDashboard, DollarSign, X, Upload, LogOut, ClipboardList, AlertTriangle, Trophy, Award, Check, CheckCircle, Megaphone, Sparkles, CalendarCheck, Phone, Mail, Globe, MessageSquare, Bell, BellRing, Volume2, VolumeX, CheckCheck, Radio, Play, CalendarDays, List, LogIn, Flame, RefreshCw, Download, Search, Filter, ArrowUpDown, Crown, Medal, ExternalLink, Copy, UserCheck, Star, ShieldCheck, MessageSquarePlus, Database, CloudUpload, GraduationCap, HelpCircle, Image as ImageIcon, FileText, BarChart3, ArrowRight, Menu, Moon, Sun, ChevronDown, ChevronRight, Minus, TrendingUp, TrendingDown, Layers, LayoutGrid, SlidersHorizontal, Settings, Activity, Send, Inbox, Eye, EyeOff, Lock, Unlock } from 'lucide-react';
+import { Users, BookOpen, Plus, Trash2, Edit2, LayoutDashboard, DollarSign, X, Upload, LogOut, ClipboardList, AlertTriangle, Trophy, Award, Check, CheckCircle, Megaphone, Sparkles, CalendarCheck, Phone, Mail, Globe, MessageSquare, Bell, BellRing, Volume2, VolumeX, CheckCheck, Radio, Play, CalendarDays, List, LogIn, Flame, RefreshCw, Download, Search, Filter, ArrowUpDown, Crown, Medal, ExternalLink, Copy, UserCheck, Star, ShieldCheck, MessageSquarePlus, Database, CloudUpload, GraduationCap, HelpCircle, Image as ImageIcon, FileText, BarChart3, ArrowRight, Menu, Moon, Sun, ChevronDown, ChevronRight, Minus, TrendingUp, TrendingDown, Layers, LayoutGrid, SlidersHorizontal, Settings, Activity, Send, Inbox, Eye, EyeOff, Lock, Unlock, Home } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { ExamGeneratorModal } from '../components/ExamGeneratorModal';
@@ -18,6 +18,9 @@ import AdminSubjectQuestions from './AdminSubjectQuestions';
 import AdminUserManagement from '../components/AdminUserManagement';
 import AdminEmailSender from '../components/AdminEmailSender';
 import AdminUserActivities from '../components/AdminUserActivities';
+import AdminPortalHomeManager from '../components/AdminPortalHomeManager';
+import AdminImageBankManager from '../components/AdminImageBankManager';
+import { subscribeToImageBank } from '../lib/imageBankService';
 import { ShimmerPageDetail, ShimmerTable } from '../components/ShimmerLoader';
 
 interface AppointmentNotification {
@@ -68,6 +71,7 @@ const AdminDashboard = () => {
   const [directPosterUrl, setDirectPosterUrl] = useState('');
   const [directDoctorName, setDirectDoctorName] = useState('');
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [imageBankCount, setImageBankCount] = useState(0);
   const [directEmailTarget, setDirectEmailTarget] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [dashboardsSubmenuOpen, setDashboardsSubmenuOpen] = useState(true);
@@ -460,9 +464,11 @@ const AdminDashboard = () => {
 
     window.addEventListener('promedo_user_login_updated', handleLoginUpdate);
     window.addEventListener('promedo_testimonials_updated', handleTestimonialUpdate);
+    const unsubImageBank = subscribeToImageBank((list) => setImageBankCount(list.length));
     return () => {
       window.removeEventListener('promedo_user_login_updated', handleLoginUpdate);
       window.removeEventListener('promedo_testimonials_updated', handleTestimonialUpdate);
+      unsubImageBank();
     };
   }, []);
 
@@ -1284,6 +1290,41 @@ const AdminDashboard = () => {
               </div>
             </button>
 
+            {/* Candidate Portal Home */}
+            <button
+              onClick={() => setActiveTab('portal-home')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold transition-all cursor-pointer ${
+                activeTab === 'portal-home' 
+                  ? 'bg-[#3853A4] text-white shadow-md shadow-[#3853A4]/30 font-black' 
+                  : 'text-slate-300 hover:text-white hover:bg-[#222C42]'
+              }`}
+              title="Manage items & questions listed on Candidate Portal Home"
+            >
+              <div className="flex items-center gap-3">
+                <Home size={17} className={activeTab === 'portal-home' ? 'text-white' : 'text-slate-400'} />
+                {sidebarOpen && <span>Portal Home</span>}
+              </div>
+            </button>
+
+            {/* Image Bank (Clinical Spotters) */}
+            <button
+              onClick={() => setActiveTab('image-bank')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold transition-all cursor-pointer ${
+                activeTab === 'image-bank' 
+                  ? 'bg-[#3853A4] text-white shadow-md shadow-[#3853A4]/30 font-black' 
+                  : 'text-slate-300 hover:text-white hover:bg-[#222C42]'
+              }`}
+              title="Upload and manage Image Bank spotter questions for Candidate Portal"
+            >
+              <div className="flex items-center gap-3">
+                <ImageIcon size={17} className={activeTab === 'image-bank' ? 'text-white' : 'text-slate-400'} />
+                {sidebarOpen && <span>Image Bank</span>}
+              </div>
+              {sidebarOpen && (
+                <span className="text-[10px] text-slate-400 font-semibold">{imageBankCount}</span>
+              )}
+            </button>
+
             {/* Mock Test Page */}
             <button
               onClick={() => setActiveTab('mocktests')}
@@ -1834,6 +1875,10 @@ const AdminDashboard = () => {
             </div>
           ) : activeTab === 'qbank-management' ? (
             <AdminQuestionBankManager />
+          ) : activeTab === 'portal-home' ? (
+            <AdminPortalHomeManager mocktests={mocktests} />
+          ) : activeTab === 'image-bank' ? (
+            <AdminImageBankManager />
           ) : activeTab === 'students-portal' ? (
             <StudentsPortalManager />
           ) : (activeTab === 'user-management' || activeTab === 'users') ? (
